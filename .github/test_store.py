@@ -6,10 +6,12 @@ import struct
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
+from urllib.error import HTTPError
 from zipfile import ZipFile
 
 from intake import parse_issue
-from store import CATALOG, OFFICIAL, package, policy, release_page, validate_request, verify_row, version
+from store import CATALOG, OFFICIAL, fetch, package, policy, release_page, validate_request, verify_row, version
 
 import signing as sig
 
@@ -18,6 +20,18 @@ class StoreTest(unittest.TestCase):
     release = 'https://github.com/owner/project/releases/tag/v1.2.3'
 
     asset = 'https://github.com/owner/project/releases/download/v1.2.3/sample.ocha'
+
+    @patch('store.time.sleep')
+    @patch('store.build_opener')
+    def test_retry_only_transient_errors(self, builder, sleep):
+        request = builder.return_value.open
+        request.side_effect = [TimeoutError(), io.BytesIO(b'asset')]
+        self.assertEqual(fetch(self.asset), b'asset')
+        sleep.assert_called_once_with(1)
+        request.side_effect = HTTPError(self.asset, 404, 'Not found', {}, None)
+        with self.assertRaises(HTTPError):
+            fetch(self.asset)
+        self.assertEqual(request.call_count, 3)
 
     def test_form_and_asset(self):
         request = parse_issue(f'### 插件 ID\r\n\r\nsample\r\n### 插件版本\n1.2.3\n### Release 下载直链\n{self.asset}')
