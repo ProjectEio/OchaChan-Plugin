@@ -21,8 +21,10 @@ OFFICIAL_SERIAL = 'b6942664288fd701ad4796af1cbee402'
 CATALOG = Path('manifest.json')
 LIMIT = 41 << 20
 VERSION = re.compile(r'(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})')
-RELEASE = re.compile(r'https://(github\.com|gitee\.com|codeberg\.org)/([A-Za-z0-9_-]+/[A-Za-z0-9_.-]+)/releases/tag/([A-Za-z0-9_+.-]+)')
-DIRECT = re.compile(r'https://(github\.com|gitee\.com|codeberg\.org)/([A-Za-z0-9_-]+/[A-Za-z0-9_.-]+)/releases/download/([A-Za-z0-9_+.-]+)/([a-z][a-z0-9_-]{0,59})\.ocha')
+DIRECT = re.compile(
+    r'https://(github\.com|gitee\.com|codeberg\.org)/([A-Za-z0-9_-]+/[A-Za-z0-9_.-]+)'
+    r'/releases/download/([A-Za-z0-9_+.-]+)/([A-Za-z0-9_+.-]+\.(?:ocha|zip))'
+)
 HOSTS = {'github.com', 'release-assets.githubusercontent.com', 'objects.githubusercontent.com',
          'gitee.com', 'gitee.cn', 'codeberg.org'}
 
@@ -39,26 +41,24 @@ def version(value):
 
 
 def validate_request(request):
-    require(set(request) == {'id', 'version', 'release'}, 'Expected exactly id, version and release')
     key = request['id']
     require(sig.ID.fullmatch(key) and key not in ('auto', 'direct'), 'Invalid plugin ID')
     version(request['version'])
-    link = request['release']
-    require(len(link) <= 500, 'Release URL too long')
-    match = RELEASE.fullmatch(link) or DIRECT.fullmatch(link)
-    require(match and all(p not in ('.', '..') for p in link.split('/')), 'Expected a public Release URL')
     if key == 'official':
-        require(link == f"https://github.com/{OFFICIAL}/releases/tag/v{request['version']}",
-                'Invalid official release')
-    elif match.re is DIRECT:
-        require(match[4] == key, 'Asset filename must match the plugin ID')
+        require(set(request) == {'id', 'version', 'release'} and
+                request['release'] == f"https://github.com/{OFFICIAL}/releases/tag/v{request['version']}",
+                'Expected the official release')
+        return key
+    require(set(request) == {'id', 'version', 'url'}, 'Expected exactly id, version and url')
+    link = request['url']
+    require(len(link) <= 500 and DIRECT.fullmatch(link)
+            and all(p not in ('.', '..') for p in link.split('/')), 'Expected an HTTPS release asset URL')
     return key
 
 
-def asset_link(release, key):
-    if DIRECT.fullmatch(release):
-        return release
-    return release.replace('/releases/tag/', '/releases/download/') + '/' + key + '.ocha'
+def release_page(url):
+    match = DIRECT.fullmatch(url)
+    return f'https://{match[1]}/{match[2]}/releases/tag/{match[3]}'
 
 
 class ReleaseRedirects(HTTPRedirectHandler):
@@ -88,9 +88,16 @@ def decode_ini(text):
     return dict(line.split('=', 1) for line in text.removeprefix('\ufeff').splitlines() if line)
 
 
-def package(key, release, anchor, revoked, local=None):
-    url = asset_link(release, key)
-    blob = (local / (key + '.ocha')).read_bytes() if local else fetch(url)
+def package(key, url, anchor, revoked, local=None):
+    def download(link, limit):
+        return (local / link.rsplit('/', 1)[1]).read_bytes() if local else fetch(link, limit)
+
+    data = download(url, LIMIT)
+    if url.endswith('.zip'):
+        header = download(url + '.sig', 256 << 10)
+        blob = sig.MAGIC + struct.pack('<I', len(header)) + header + data
+    else:
+        blob = data
     info = sig.unpack(blob, anchor, revoked)
     require(info['id'] == key, f'{key}: wrong package ID')
     version(info['version'])
@@ -98,19 +105,20 @@ def package(key, release, anchor, revoked, local=None):
     with ZipFile(io.BytesIO(blob[offset:])) as archive:
         ini = archive.read('ocha.ini').decode('utf8')
     require(len(ini.encode()) <= 16384, 'Manifest too large')
-    return {'id': key, 'version': info['version'], 'release': release, 'url': url,
-            'size': len(blob), 'sha256': sig.digest(blob), 'ini': ini, 'proof': json.loads(blob[12:offset])}
+    return {'id': key, 'version': info['version'], 'url': url, 'size': len(data),
+            'sha256': sig.digest(data), 'ini': ini, 'proof': json.loads(blob[12:offset])}
 
 
 def verify_row(row, anchor, revoked):
-    key = validate_request({k: row[k] for k in ('id', 'version', 'release')})
-    require(row['url'] == asset_link(row['release'], key), 'Mismatched asset link')
+    key = validate_request({k: row[k] for k in ('id', 'version', 'url')})
     proof = row['proof']
     cert = sig.verify('certificate', proof['certificate'], anchor)
     info = sig.verify('package', proof['package'], cert['key'])
     sig.authorize(cert, info, revoked)
     require(info['serial'] == cert['serial'] and 0 < row['size'] <= LIMIT and
             re.fullmatch('[a-f0-9]{64}', row['sha256']), 'Invalid package metadata')
+    if row['url'].endswith('.zip'):
+        require(row['sha256'] == info['sha256'] and row['size'] == info['size'], 'Mismatched ZIP')
     require(sig.digest(row['ini'].encode()) == info['files']['ocha.ini'], 'Unsigned plugin metadata')
     fields = decode_ini(row['ini'])
     require(key == info['id'] == fields['id'] and row['version'] == info['version'] == fields['version']
@@ -131,7 +139,7 @@ def official_ids(release, anchor, local):
 
 def ingest(request, rows, anchor, channel, local=None):
     key = validate_request(request)
-    release = request['release']
+    release = request.get('release')
     official = key == 'official'
     ids = official_ids(release, anchor, local) if official else [key]
     require(ids and len(ids) == len(set(ids)) and all(sig.ID.fullmatch(i) for i in ids), 'Invalid asset list')
@@ -143,7 +151,9 @@ def ingest(request, rows, anchor, channel, local=None):
     revoked = channel['revoked']
 
     def load(plugin):
-        row = package(plugin, release, anchor, revoked, local)
+        url = (release.replace('/releases/tag/', '/releases/download/') + '/' + plugin + '.ocha'
+               if official else request['url'])
+        row = package(plugin, url, anchor, revoked, local)
         info = verify_row(row, anchor, revoked)
         require((info['serial'] == OFFICIAL_SERIAL) == official, 'Wrong developer certificate')
         if not official:
@@ -175,7 +185,7 @@ def render(rows):
                 text = text.replace(char, '\\' + char)
             return text
         lines.append(f"| [{row['id']}]({row['url']}) | {kind} | {escape(fields['name'])} | "
-                     f"[{row['version']}]({row['release']}) | {escape(fields.get('description', ''))} |")
+                     f"[{row['version']}]({release_page(row['url'])}) | {escape(fields.get('description', ''))} |")
     return '\n'.join(lines) + '\n'
 
 

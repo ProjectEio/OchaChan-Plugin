@@ -35,6 +35,11 @@ jobs:
         with:
           python-version: '3.14'
       - run: python -m pip install cryptography==50.0.2
+      - name: Check latest published index
+        if: hashFiles('releases/official.json') != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release download --pattern manifest.json
       - run: python .github/test_store.py
       - run: python .github/store.py --check
 
@@ -75,9 +80,10 @@ jobs:
         run: python .github/intake.py prepare
       - name: Verify signed release, version, authorization and revocations
         run: python .github/store.py --request submission.json
+      - run: python .github/test_store.py
       - name: Recheck generated metadata
         run: python .github/store.py --check
-      - name: Merge the exact verified revision and publish the manifest
+      - name: Merge the exact verified revision and publish the index Release
         env:
           GH_TOKEN: ${{ github.token }}
         run: python .github/intake.py publish

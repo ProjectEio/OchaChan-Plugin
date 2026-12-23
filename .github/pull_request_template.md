@@ -6,10 +6,10 @@
 {
   "id": "example",
   "version": "1.2.3",
-  "release": "https://github.com/owner/repo/releases/tag/v1.2.3"
+  "url": "https://github.com/owner/repo/releases/download/v1.2.3/example.ocha"
 }
 ```
 
-- [ ] 已用获批的开发者证书签署 `<插件 ID>.ocha` 并公开发布。
+- [ ] 已用获批的开发者证书签署 `.ocha` 或 `.zip` 并公开发布。ZIP 需同时发布 `.zip.sig`。
 - [ ] 版本与签名包一致，更新时已递增版本。
 - [ ] 没有提交密钥、二进制、源码或自动生成的目录文件。
