@@ -14,7 +14,7 @@
 {
   "id": "example",
   "version": "1.2.3",
-  "release": "https://github.com/owner/project/releases/tag/v1.2.3"
+  "url": "https://github.com/owner/project/releases/download/v1.2.3/example.ocha"
 }
 ```
 
@@ -24,6 +24,6 @@ CI 只读取提交的清单，独立下载附件，核对根签名、二级证�
 
 ## 客户端清单
 
-- [manifest.json](https://github.com/ProjectEio/OchanChan-Plugin/releases/latest/download/manifest.json) 记录各插件的版本、发行页、下载地址和验证材料。每次上架生成新索引 Release，正文展示插件目录，附件仅有清单和目录。插件信息取自签名包中的 `ocha.ini`。客户端校验开发者签名、清单内容与下载包，下载地址不提供信任。
+- [manifest.json](https://github.com/ProjectEio/OchanChan-Plugin/releases/latest/download/manifest.json) 记录版本、下载直链、原始 `ocha.ini`、开发者证书和签名。每次上架生成新索引 Release，正文展示插件目录，附件仅有清单和目录。新版客户端为 GitHub 上的索引和插件包自动选择线路，按内置公钥校验每条记录和安装包。1.0.0 的商店仍使用初始目录。
 - [channel.json](channel.json) 由根密钥签署，提供应用版本和证书吊销记录。其初始插件列表供旧客户端使用。
 - [root.pub](root.pub) 供核对，信任锚为宿主内置公钥。证书吊销及清单续签见[维护说明](https://github.com/ProjectEio/OchaChan/blob/main/tools/RELEASE.md)。

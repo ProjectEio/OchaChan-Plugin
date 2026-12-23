@@ -101,6 +101,9 @@ def publish(event):
         base = result['sha']
     else:
         name = f'releases/{key}.json'
+        issue = api(f"issues/{int(event['issue']['number'])}")
+        check(issue['state'] == 'open' and issue['title'].startswith('[上架]') and
+              parse_issue(issue['body']) == request, 'Issue changed or closed during verification')
         previous = api('contents/' + name) if Path(name).exists() else {}
         args = {'sha': previous['sha']} if previous else {}
         result = api('contents/' + name, 'PUT', branch='main',

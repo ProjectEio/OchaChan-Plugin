@@ -79,8 +79,10 @@ def fetch(url, limit=LIMIT):
             require(len(data) <= limit, 'Asset too large')
             return data
         except (URLError, ConnectionError, TimeoutError, IncompleteRead) as error:
-            if isinstance(error, HTTPError) and error.code not in (408, 429, 500, 502, 503, 504):
-                raise
+            if isinstance(error, HTTPError):
+                error.close()
+                if error.code not in (408, 429, 500, 502, 503, 504):
+                    raise
             if attempt == 2:
                 raise
             print(f'Retrying {url} after {type(error).__name__}', flush=True)
@@ -96,7 +98,16 @@ def policy():
 
 
 def decode_ini(text):
-    return dict(line.split('=', 1) for line in text.removeprefix('\ufeff').splitlines() if line)
+    fields = {}
+    for line in text.removeprefix('\ufeff').splitlines():
+        if not line:
+            continue
+        key, sep, value = line.partition('=')
+        require(key and sep and key == key.strip() and key not in fields and key != 'path',
+                'Invalid or duplicate ocha.ini field')
+        fields[key] = value
+    require(fields.get('name'), 'Plugin name required')
+    return fields
 
 
 def package(key, url, anchor, revoked, local=None):
@@ -120,21 +131,25 @@ def package(key, url, anchor, revoked, local=None):
             'sha256': sig.digest(data), 'ini': ini, 'proof': json.loads(blob[12:offset])}
 
 
-def verify_row(row, anchor, revoked):
+def verify_row(row, anchor, revoked, *, skip_inactive=False):
     key = validate_request({k: row[k] for k in ('id', 'version', 'url')})
     proof = row['proof']
     cert = sig.verify('certificate', proof['certificate'], anchor)
+    if skip_inactive and (cert['serial'] in revoked or cert['expires'] <= time.time()):
+        return None
     info = sig.verify('package', proof['package'], cert['key'])
     sig.authorize(cert, info, revoked)
     require(info['serial'] == cert['serial'] and 0 < row['size'] <= LIMIT and
             re.fullmatch('[a-f0-9]{64}', row['sha256']), 'Invalid package metadata')
     if row['url'].endswith('.zip'):
         require(row['sha256'] == info['sha256'] and row['size'] == info['size'], 'Mismatched ZIP')
+    else:
+        require(row['size'] == 12 + len(sig.encode(proof)) + info['size'], 'Mismatched OCHA size')
     require(sig.digest(row['ini'].encode()) == info['files']['ocha.ini'], 'Unsigned plugin metadata')
     fields = decode_ini(row['ini'])
     require(key == info['id'] == fields['id'] and row['version'] == info['version'] == fields['version']
             and info['abi'] == 8 and fields['abi'] == '8' and info['kind'] == fields['kind']
-            and fields['entry'] == key + '.so' and 'path' not in fields, 'Mismatched plugin metadata')
+            and fields['entry'] == key + '.so', 'Mismatched plugin metadata')
     return info
 
 
@@ -215,8 +230,7 @@ def main():
     active = []
     for key in sorted(rows):
         row = rows[key]
-        info = verify_row(row, anchor, [])
-        if info['serial'] not in channel['revoked']:
+        if verify_row(row, anchor, channel['revoked'], skip_inactive=True):
             active.append(row)
     if not args.check:
         data = json.dumps({'schema': 1, 'plugins': active}, ensure_ascii=False, indent=2) + '\n'

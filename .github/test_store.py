@@ -5,11 +5,13 @@ import json
 import struct
 import tempfile
 import unittest
+from contextlib import chdir
 from pathlib import Path
 from unittest.mock import patch
 from urllib.error import HTTPError
 from zipfile import ZipFile
 
+import intake
 from intake import parse_issue
 from store import CATALOG, OFFICIAL, fetch, package, policy, release_page, validate_request, verify_row, version
 
@@ -28,7 +30,7 @@ class StoreTest(unittest.TestCase):
         request.side_effect = [TimeoutError(), io.BytesIO(b'asset')]
         self.assertEqual(fetch(self.asset), b'asset')
         sleep.assert_called_once_with(1)
-        request.side_effect = HTTPError(self.asset, 404, 'Not found', {}, None)
+        request.side_effect = HTTPError(self.asset, 404, 'Not found', {}, io.BytesIO())
         with self.assertRaises(HTTPError):
             fetch(self.asset)
         self.assertEqual(request.call_count, 3)
@@ -51,6 +53,25 @@ class StoreTest(unittest.TestCase):
                 validate_request(good | changed)
         self.assertEqual(validate_request(dict(id='official', version='1.0.0',
                          release=f'https://github.com/{OFFICIAL}/releases/tag/v1.0.0')), 'official')
+
+    @patch('intake.publish_index')
+    @patch('intake.subprocess.run')
+    @patch('intake.subprocess.check_output', return_value='main-sha')
+    @patch('intake.api')
+    def test_issue_only_writes_the_verified_request(self, api, git, download, publish):
+        issue = {'number': 5, 'state': 'open', 'title': '[上架] sample',
+                 'body': f'### 插件 ID\n\nsample\n### 插件版本\n1.2.3\n### Release 下载直链\n{self.asset}'}
+        api.side_effect = [{'tag_name': 'index-1'}, {'object': {'sha': 'main-sha'}}, issue,
+                           {'commit': {'sha': 'new-sha'}}, {'object': {'sha': 'main-sha'}},
+                           dict(issue, state='closed')]
+        with tempfile.TemporaryDirectory() as tmp, chdir(tmp):
+            intake.prepare({'issue': issue})
+            self.assertEqual(json.loads(intake.REQUEST.read_bytes()), parse_issue(issue['body']))
+            intake.publish({'issue': issue})
+            self.assertEqual(api.call_args.args, ('contents/releases/sample.json', 'PUT'))
+            with self.assertRaises(ValueError):
+                intake.publish({'issue': issue})
+            publish.assert_called_once_with('new-sha')
 
     def test_detached_zip(self):
         root = sig.Ed25519PrivateKey.generate()
@@ -84,8 +105,11 @@ class StoreTest(unittest.TestCase):
             self.skipTest('No active plugins')
         row = rows[0]
         info = verify_row(row, anchor, [])
+        self.assertIsNone(verify_row(row, anchor, [info['serial']], skip_inactive=True))
         with self.assertRaises(ValueError):
             verify_row(row, anchor, [info['serial']])
+        with self.assertRaises(ValueError):
+            verify_row(row | {'size': row['size'] + 1}, anchor, [])
         with self.assertRaises(ValueError):
             verify_row(row | {'ini': row['ini'] + 'name=changed\n'}, anchor, [])
         with self.assertRaises(ValueError):
