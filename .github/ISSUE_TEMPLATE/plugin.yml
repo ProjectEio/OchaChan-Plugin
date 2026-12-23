@@ -1,0 +1,32 @@
+name: 上架或更新插件
+description: 提交已签名的 .ocha 发行包，校验通过后自动上架
+title: "[上架] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        请先申请证书并在自己的仓库发布签名包。附件命名为 <插件 ID>.ocha。
+        本表单内容公开，不要填写私钥、密码或带访问令牌的链接。
+  - type: input
+    id: plugin
+    attributes:
+      label: 插件 ID
+      placeholder: example
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: 插件版本
+      description: 填写 ocha.ini 中的版本号。更新需递增版本。
+      placeholder: 1.2.3
+    validations:
+      required: true
+  - type: input
+    id: release
+    attributes:
+      label: Release 链接
+      description: 填写公开 Release 标签页或该版本的 .ocha 附件直链。
+      placeholder: https://github.com/owner/repo/releases/tag/v1.2.3
+    validations:
+      required: true

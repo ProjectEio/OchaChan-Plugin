@@ -1,2 +1,5 @@
 channel.json text eol=lf
 root.pub text eol=lf
+manifest.json text eol=lf
+releases/*.json text eol=lf
+PLUGINS.md text eol=lf

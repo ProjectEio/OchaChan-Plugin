@@ -1,17 +1,29 @@
-# OchanChan-Plugin
+# Ocha Chan 插件商店
 
-[Ocha Chan](https://github.com/ProjectEio/OchaChan) 的签名插件商店。1.0.0 提供 **101 个引擎插件**，覆盖的格式、支持范围和独立下载链接见[插件目录](PLUGINS.md)。功能插件用于文字处理及会话扩展，首版没有内置功能插件。
+[浏览插件](PLUGINS.md) · [提交或更新插件](https://github.com/ProjectEio/OchanChan-Plugin/issues/new?template=plugin.yml) · [申请开发者证书](https://github.com/ProjectEio/OchanChan-Plugin/issues/new?template=certificate.yml) · [官方插件源码和发行包](https://github.com/ProjectEio/OchaChan-Builtin-Plugins)
 
-## 安装
+本仓保存发行清单、证书状态、投稿模板和校验工作流。插件源码与二进制发行包由开发者在自己的仓库维护。用户可在 [Ocha Chan](https://github.com/ProjectEio/OchaChan) 的插件商店中安装或更新，也可下载单个 `.ocha` 导入。旧版 1.0.0 使用的原始附件继续保留。
 
-在 Ocha Chan 的「插件 → 插件商店」中搜索并安装，或从 [Releases](https://github.com/ProjectEio/OchanChan-Plugin/releases/latest) 下载单个 `.ocha` 后直接导入。兼容 Android 14 及以上 ARM64 设备，插件 ABI 为 8。部分插件仅支持检测、媒体播放或部分游戏场景。插件不包含游戏本体。
+## 上架与更新
 
-应用内置根公钥，并在每次启动时读取本仓的 [channel.json](channel.json)。它包含应用更新、吊销记录和插件目录的签名数据。安装前核对二级证书、授权 ID、类别和完整性，启动时复核已安装文件。即使开启开发者模式，商店下载仍然验签。
+1. 依照[签名规范](https://github.com/ProjectEio/OchaChan/blob/main/sdk/signing.md)生成开发者密钥并申请二级证书。仅提交公钥。
+2. 在自己的仓库创建公开 Release，上传签名后的 `<插件 ID>.ocha`。版本须与 `ocha.ini` 中的三段式版本一致。更新已有插件时递增版本，保留旧版文件。
+3. 填写[上架 Issue](https://github.com/ProjectEio/OchanChan-Plugin/issues/new?template=plugin.yml)，保留标题前缀 `[上架]`。或提 PR，只添加或修改 `releases/<插件 ID>.json`。
 
-## 开发者
+```json
+{
+  "id": "example",
+  "version": "1.2.3",
+  "release": "https://github.com/owner/project/releases/tag/v1.2.3"
+}
+```
 
-1. 参阅[开发者签名规范](https://github.com/ProjectEio/OchaChan/blob/main/sdk/signing.md)，在本地生成自己的密钥对。
-2. [申请开发者证书](https://github.com/ProjectEio/OchanChan-Plugin/issues/new?template=certificate.yml)，只提交公钥和项目资料，不得上传私钥。
-3. 使用获批证书签署 `.ocha` 后提交发行文件和源码以供审核。申请吊销时提供证书序列号及原因。
+支持 GitHub、Gitee 和 Codeberg 的公开 Release 标签页及对应的 `releases/download/<标签>/<ID>.ocha` 链接。请勿使用短链接、临时下载地址或包含访问凭据的 URL。`official` 用于官方插件整批发版。
 
-[维护者发布与吊销流程](https://github.com/ProjectEio/OchaChan/blob/main/tools/RELEASE.md)
+CI 只读取提交的清单，独立下载附件，核对根签名、二级证书、吊销状态、ID、类别、版本、ABI 和 ZIP 中的文件摘要。通过后会合并对应 PR 并发布目录。Issue 投稿校验通过后直接写入清单。失败时请在 [Actions](https://github.com/ProjectEio/OchanChan-Plugin/actions) 查看详情，修正后编辑 Issue 或更新 PR。
+
+## 客户端清单
+
+- [manifest.json](manifest.json) 记录各插件的版本、发行页、下载地址和验证材料。插件信息取自签名包中的 `ocha.ini`。客户端校验开发者签名、清单内容与下载包，下载地址不提供信任。
+- [channel.json](channel.json) 由根密钥签署，提供应用版本和证书吊销记录。其初始插件列表供旧客户端使用。
+- [root.pub](root.pub) 供核对，信任锚为宿主内置公钥。证书吊销及清单续签见[维护说明](https://github.com/ProjectEio/OchaChan/blob/main/tools/RELEASE.md)。
