@@ -8,7 +8,9 @@ import struct
 import sys
 import time
 from concurrent.futures import ThreadPoolExecutor
+from http.client import IncompleteRead
 from pathlib import Path
+from urllib.error import HTTPError, URLError
 from urllib.parse import urlsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 from zipfile import ZipFile
@@ -70,10 +72,19 @@ class ReleaseRedirects(HTTPRedirectHandler):
 
 def fetch(url, limit=LIMIT):
     request = Request(url, headers={'User-Agent': 'OchaChan-Store/1'})
-    with build_opener(ReleaseRedirects()).open(request, timeout=45) as response:
-        data = response.read(limit + 1)
-    require(len(data) <= limit, 'Asset too large')
-    return data
+    for attempt in range(3):
+        try:
+            with build_opener(ReleaseRedirects()).open(request, timeout=25) as response:
+                data = response.read(limit + 1)
+            require(len(data) <= limit, 'Asset too large')
+            return data
+        except (URLError, ConnectionError, TimeoutError, IncompleteRead) as error:
+            if isinstance(error, HTTPError) and error.code not in (408, 429, 500, 502, 503, 504):
+                raise
+            if attempt == 2:
+                raise
+            print(f'Retrying {url} after {type(error).__name__}', flush=True)
+            time.sleep(2 ** attempt)
 
 
 def policy():
