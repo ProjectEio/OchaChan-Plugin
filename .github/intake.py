@@ -41,11 +41,16 @@ def parse_issue(text):
 
 
 def read_pr(event):
-    number = int(event['number'])
+    run = event['workflow_run']
+    check(run['event'] == 'pull_request' and run['conclusion'] == 'success', 'Not a successful PR check')
+    head = run['head_sha']
+    prs = api(f'commits/{head}/pulls')
+    pr, = [p for p in prs if p['state'] == 'open' and p['base']['ref'] == 'main' and
+           p['base']['repo']['full_name'] == REPOSITORY and p['head']['sha'] == head]
+    number = int(pr['number'])
     pr = api(f'pulls/{number}')
-    head = pr['head']['sha']
     check(pr['state'] == 'open' and not pr['draft'] and pr['base']['ref'] == 'main'
-          and head == event['pull_request']['head']['sha'] and pr['changed_files'] == 1,
+          and head == pr['head']['sha'] and pr['changed_files'] == 1,
           'Expected an open one-file PR to main at the submitted revision')
     file, = api(f'pulls/{number}/files')
     check(file['status'] in ('added', 'modified'), 'Only add or update one manifest')
@@ -55,12 +60,12 @@ def read_pr(event):
     check(entry['mode'] == '100644' and entry['size'] <= 2048 and entry['sha'] == file['sha'],
           'Expected a small regular JSON file')
     blob = api('git/blobs/' + entry['sha'])
-    return json.loads(base64.b64decode(blob['content'])), file['filename']
+    return json.loads(base64.b64decode(blob['content'])), file['filename'], number
 
 
 def prepare(event):
-    if 'pull_request' in event:
-        request, submitted_path = read_pr(event)
+    if 'workflow_run' in event:
+        request, submitted_path, _ = read_pr(event)
     else:
         request, submitted_path = parse_issue(event['issue']['body']), None
     key = validate_request(request)
@@ -86,9 +91,11 @@ def publish(event):
     key = validate_request(request)
     base = subprocess.check_output(['git', 'rev-parse', 'HEAD'], text=True).strip()
     check(api('git/ref/heads/main')['object']['sha'] == base, 'Store changed. Retry validation.')
-    if 'pull_request' in event:
-        result = api(f"pulls/{int(event['number'])}/merge", 'PUT', merge_method='squash',
-                     sha=event['pull_request']['head']['sha'],
+    if 'workflow_run' in event:
+        current, path, number = read_pr(event)
+        check(request == current and path == f'releases/{key}.json', 'Submission changed')
+        result = api(f'pulls/{number}/merge', 'PUT', merge_method='squash',
+                     sha=event['workflow_run']['head_sha'],
                      commit_title=f"Register {key} {request['version']}")
         check(result['merged'], 'Could not merge verified submission')
         base = result['sha']
