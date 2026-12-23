@@ -1,0 +1,46 @@
+name: 申请插件开发者证书
+description: 提交公开信息，申请签署指定插件的二级证书
+title: "[证书申请] "
+body:
+  - type: markdown
+    attributes:
+      value: 申请内容将公开。只提交 developer.pub，不得提交 developer.key、密码或其他私密资料。
+  - type: input
+    id: developer
+    attributes:
+      label: 开发者或团队名称
+    validations:
+      required: true
+  - type: input
+    id: project
+    attributes:
+      label: 项目源码与所有权证明链接
+    validations:
+      required: true
+  - type: input
+    id: plugin
+    attributes:
+      label: 插件 ID
+    validations:
+      required: true
+  - type: dropdown
+    id: kind
+    attributes:
+      label: 插件类别
+      options:
+        - 引擎插件 (engine)
+        - 功能插件 (plugin)
+    validations:
+      required: true
+  - type: textarea
+    id: description
+    attributes:
+      label: 功能、依赖及所需权限
+    validations:
+      required: true
+  - type: input
+    id: public
+    attributes:
+      label: Ed25519 公钥（developer.pub 的 Base64 内容）
+    validations:
+      required: true

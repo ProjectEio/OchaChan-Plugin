@@ -1,17 +1,17 @@
 # OchanChan-Plugin
 
-这里分发 [Ocha Chan](https://github.com/ProjectEio/OchaChan) 的 Android ARM64 引擎插件。插件源码、构建脚本和 [SDK](https://github.com/ProjectEio/OchaChan/tree/main/sdk) 在主仓维护。
+[Ocha Chan](https://github.com/ProjectEio/OchaChan) 的签名插件商店。1.0.0 提供 **101 个引擎插件**，覆盖的格式、支持范围和独立下载链接见[插件目录](PLUGINS.md)。功能插件用于文字处理及会话扩展，首版没有内置功能插件。
 
-## 安装插件
+## 安装
 
-1. 从 [主仓发布页](https://github.com/ProjectEio/OchaChan/releases) 安装适用于 Android 14 及以上 ARM64 设备的 `Ocha.apk`。
-2. 在 [插件发布页](https://github.com/ProjectEio/OchanChan-Plugin/releases) 选择与宿主相同的版本标签，查看 `plugins.csv` 中的功能和文件特征。首次发布前，这里没有可下载的插件。
-3. 下载需要的单个插件 ZIP，保持压缩状态，在 Ocha Chan 内导入。可用该版本的 `SHA256SUMS.txt` 校验文件。
+在 Ocha Chan 的「插件 → 插件商店」中搜索并安装，或从 [Releases](https://github.com/ProjectEio/OchanChan-Plugin/releases/latest) 下载单个 `.ocha` 后直接导入。兼容 Android 14 及以上 ARM64 设备，插件 ABI 为 8。部分插件仅支持检测、媒体播放或部分游戏场景。插件不包含游戏本体。
 
-插件不含游戏数据。部分插件仅支持识别、索引、网页导出或媒体播放，详见 `remaining.csv`。
+应用内置根公钥，并在每次启动时读取本仓的 [channel.json](channel.json)。它包含应用更新、吊销记录和插件目录的签名数据。安装前核对二级证书、授权 ID、类别和完整性，启动时复核已安装文件。即使开启开发者模式，商店下载仍然验签。
 
-## 维护者操作
+## 开发者
 
-主仓的 demo 版本公开后，在 [Import demo plugins](https://github.com/ProjectEio/OchanChan-Plugin/actions/workflows/import.yml) 选择 **Run workflow**，输入主仓的完整标签，例如 `v0.3.0-demo.1`。
+1. 参阅[开发者签名规范](https://github.com/ProjectEio/OchaChan/blob/main/sdk/signing.md)，在本地生成自己的密钥对。
+2. [申请开发者证书](https://github.com/ProjectEio/OchanChan-Plugin/issues/new?template=certificate.yml)，只提交公钥和项目资料，不得上传私钥。
+3. 使用获批证书签署 `.ocha` 后提交发行文件和源码以供审核。申请吊销时提供证书序列号及原因。
 
-默认只验证插件合集、逐包摘要和 CSV 清单。勾选 **Create a draft prerelease** 才会生成同标签的预发布草稿。审核附件后，在 Releases 页面手动发布。工作流只读取主仓公开的附件，使用本仓的临时令牌写入草稿。
+[维护者发布与吊销流程](https://github.com/ProjectEio/OchaChan/blob/main/tools/RELEASE.md)

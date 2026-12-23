@@ -1,53 +1,37 @@
-"""Verify and split the host's plugins.zip without extracting arbitrary paths."""
+"""Verify channel updates and optionally compare every listed release asset."""
 
-import csv
 import hashlib
-import io
+import json
 import re
+import sys
+import time
 from pathlib import Path
-from zipfile import ZipFile
 
+sys.path.insert(0, 'host/tools')
+import signing
 
-def digests(text):
-    result = {}
-    for line in text.splitlines():
-        digest, _, name = line.partition('  ')
-        if not name or name in result or not re.fullmatch('[a-f0-9]{64}', digest):
-            raise ValueError('Malformed or duplicate checksum')
-        result[name] = digest
-    return result
-
-
-def verify(folder):
-    with (folder / 'plugins.zip').open('rb') as bundle:
-        expected = digests((folder / 'SHA256SUMS.txt').read_text('ascii'))
-        if hashlib.file_digest(bundle, 'sha256').hexdigest() != expected['plugins.zip']:
-            raise ValueError('Wrong plugins.zip checksum')
-
-    with ZipFile(folder / 'plugins.zip') as archive:
-        hashes = digests(archive.read('SHA256SUMS.txt').decode('ascii'))
-        names = archive.namelist()
-        if len(names) != len(hashes) + 1 or set(names) != {*hashes, 'SHA256SUMS.txt'}:
-            raise ValueError('Duplicate, missing or unexpected entries')
-        catalog = io.StringIO(archive.read('plugins.csv').decode('utf-8-sig'))
-        plugins = [row['插件包'] for row in csv.DictReader(catalog)]
-        if not plugins or len(set(plugins)) != len(plugins) or not all(
-            re.fullmatch(r'[a-z][a-z0-9_-]{0,59}\.zip', name) for name in plugins
-        ):
-            raise ValueError('Invalid plugin names in catalog')
-        if set(hashes) != {*plugins, 'plugins.csv', 'remaining.csv'}:
-            raise ValueError('The plugin inventory differs from the archive')
-
-        output = folder / 'assets'
-        output.mkdir()
-        for name, digest in hashes.items():
-            data = archive.read(name)
-            if hashlib.sha256(data).hexdigest() != digest:
-                raise ValueError(f'Checksum mismatch for {name}')
-            (output / name).write_bytes(data)
-        (output / 'SHA256SUMS.txt').write_bytes(archive.read('SHA256SUMS.txt'))
-        print(f'Verified {len(plugins)} plugin ZIPs and both CSV files')
-
-
-if __name__ == '__main__':
-    verify(Path.cwd())
+anchor = Path('root.pub').read_text().strip()
+if anchor != Path('host/sdk/root.pub').read_text().strip():
+    raise ValueError('The store key differs from the host SDK')
+channel = signing.verify('channel', json.loads(Path('channel.json').read_bytes()), anchor)
+if not channel['issued'] <= time.time() < channel['expires']:
+    raise ValueError('Expired channel')
+if not re.fullmatch(r'v[0-9]+\.[0-9]+\.[0-9]+(?:-[a-z0-9.]+)?', channel['tag']):
+    raise ValueError('Invalid release tag')
+ids = {p['id'] for p in channel['plugins']}
+if len(ids) != len(channel['plugins']) or not all(signing.ID.fullmatch(key) for key in ids):
+    raise ValueError('Duplicate or invalid IDs')
+print(f"Verified {channel['tag']}: {len(ids)} entries")
+if '--assets' in sys.argv:
+    for row in channel['plugins']:
+        if row['serial'] in channel['revoked']:
+            continue
+        blob = (Path('assets') / (row['id'] + '.ocha')).read_bytes()
+        if len(blob) != row['size'] or hashlib.sha256(blob).hexdigest() != row['sha256']:
+            raise ValueError('Asset mismatch: ' + row['id'])
+        info = signing.unpack(blob, anchor, channel['revoked'])
+        if any(row[k] != info[k] for k in ('id', 'abi', 'kind', 'serial', 'version')):
+            raise ValueError('Wrong manifest: ' + row['id'])
+    print('Verified all active release packages')
+else:
+    Path('release-tag.txt').write_text(channel['tag'], encoding='ascii')

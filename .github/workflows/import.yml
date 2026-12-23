@@ -1,47 +1,41 @@
-name: Import demo plugins
-
+name: Verify plugin store
 on:
+  push:
+    branches: [main]
+  release:
+    types: [published]
   workflow_dispatch:
-    inputs:
-      tag:
-        description: Published OchaChan demo tag
-        type: string
-        required: true
-      create_draft:
-        description: Create a draft prerelease
-        type: boolean
-        default: false
 
 permissions:
   contents: read
 
-concurrency: import-${{ inputs.tag }}
-
 jobs:
-  import:
+  verify:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
-    permissions:
-      contents: write
-    env:
-      TAG: ${{ inputs.tag }}
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Fetch the matching public host release
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ProjectEio/OchaChan
+          ref: dfe3de9d51b32b0c34928ce21589f166e74f4642
+          path: host
+          persist-credentials: false
+          sparse-checkout: |
+            tools
+            sdk
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.14'
+      - run: python -m pip install cryptography==50.0.2
+      - name: Verify root signature and release metadata
+        run: python .github/verify.py
+      - name: Verify published packages and developer certificates
+        if: github.event_name != 'push'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          [[ "$TAG" =~ ^v[0-9][0-9A-Za-z._-]*-demo[0-9A-Za-z._-]*$ ]] || exit 1
-          gh release download "$TAG" --repo ProjectEio/OchaChan --pattern plugins.zip --pattern SHA256SUMS.txt
-      - run: python3 .github/verify.py
-      - name: Create a draft with individual ZIPs and inventory
-        if: inputs.create_draft
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
-            --draft --prerelease --title "Ocha Chan plugins $TAG" \
-            --notes "配套宿主 https://github.com/ProjectEio/OchaChan/releases/tag/$TAG 。请根据 plugins.csv 选择插件，在应用内导入单个 ZIP。" \
-            assets/*.zip assets/plugins.csv assets/remaining.csv assets/SHA256SUMS.txt
+          gh release download "$(cat release-tag.txt)" --pattern '*.ocha' --dir assets
+          python .github/verify.py --assets
