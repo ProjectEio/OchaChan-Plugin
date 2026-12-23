@@ -2,10 +2,9 @@ name: Verify and publish plugin store
 on:
   issues:
     types: [opened, edited]
-  pull_request_target:
-    types: [opened, synchronize, reopened, ready_for_review]
-    branches: [main]
-    paths: ['releases/*.json']
+  workflow_run:
+    workflows: ["Check store request"]
+    types: [completed]
   push:
     branches: [main]
   workflow_dispatch:
@@ -46,7 +45,8 @@ jobs:
   publish:
     if: >-
       (github.event_name == 'issues' && startsWith(github.event.issue.title, '[上架]')) ||
-      (github.event_name == 'pull_request_target' && !github.event.pull_request.draft)
+      (github.event_name == 'workflow_run' && github.event.workflow_run.event == 'pull_request' &&
+       github.event.workflow_run.conclusion == 'success')
     runs-on: ubuntu-latest
     timeout-minutes: 15
     concurrency:

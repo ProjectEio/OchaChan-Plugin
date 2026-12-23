@@ -1,0 +1,22 @@
+name: Check store request
+on:
+  pull_request:
+    branches: [main]
+    paths: ['releases/*.json']
+    types: [opened, synchronize, reopened, ready_for_review]
+permissions:
+  contents: read
+  pull-requests: read
+jobs:
+  request:
+    if: '!github.event.pull_request.draft'
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Require one submission file
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/pulls/$PR/files" --paginate --slurp |
+            jq -e 'add | length == 1 and (.[0].status == "added" or .[0].status == "modified") and (.[0].filename | test("^releases/[a-z][a-z0-9_-]{0,59}\\.json$"))'
