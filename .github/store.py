@@ -98,16 +98,7 @@ def policy():
 
 
 def decode_ini(text):
-    fields = {}
-    for line in text.removeprefix('\ufeff').splitlines():
-        if not line:
-            continue
-        key, sep, value = line.partition('=')
-        require(key and sep and key == key.strip() and key not in fields and key != 'path',
-                'Invalid or duplicate ocha.ini field')
-        fields[key] = value
-    require(fields.get('name'), 'Plugin name required')
-    return fields
+    return sig.manifest(text.encode())
 
 
 def package(key, url, anchor, revoked, local=None):
@@ -117,7 +108,7 @@ def package(key, url, anchor, revoked, local=None):
     data = download(url, LIMIT)
     if url.endswith('.zip'):
         header = download(url + '.sig', 256 << 10)
-        blob = sig.MAGIC + struct.pack('<I', len(header)) + header + data
+        blob = sig.container(header, data)
     else:
         blob = data
     info = sig.unpack(blob, anchor, revoked)
@@ -126,7 +117,6 @@ def package(key, url, anchor, revoked, local=None):
     offset = 12 + struct.unpack_from('<I', blob, 8)[0]
     with ZipFile(io.BytesIO(blob[offset:])) as archive:
         ini = archive.read('ocha.ini').decode('utf8')
-    require(len(ini.encode()) <= 16384, 'Manifest too large')
     return {'id': key, 'version': info['version'], 'url': url, 'size': len(data),
             'sha256': sig.digest(data), 'ini': ini, 'proof': json.loads(blob[12:offset])}
 
@@ -148,8 +138,7 @@ def verify_row(row, anchor, revoked, *, skip_inactive=False):
     require(sig.digest(row['ini'].encode()) == info['files']['ocha.ini'], 'Unsigned plugin metadata')
     fields = decode_ini(row['ini'])
     require(key == info['id'] == fields['id'] and row['version'] == info['version'] == fields['version']
-            and info['abi'] == 8 and fields['abi'] == '8' and info['kind'] == fields['kind']
-            and fields['entry'] == key + '.so', 'Mismatched plugin metadata')
+            and info['abi'] == 8 and info['kind'] == fields['kind'], 'Mismatched plugin metadata')
     return info
 
 
