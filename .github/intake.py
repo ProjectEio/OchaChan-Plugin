@@ -10,7 +10,7 @@ from pathlib import Path
 
 from store import validate_request, version
 
-REPOSITORY = 'ProjectEio/OchanChan-Plugin'
+REPOSITORY = 'ProjectEio/OchaChan-Plugin'
 REQUEST = Path('submission.json')
 
 

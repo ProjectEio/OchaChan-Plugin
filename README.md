@@ -1,14 +1,14 @@
 # Ocha Chan 插件商店
 
-- [插件索引](https://github.com/ProjectEio/OchanChan-Plugin/releases/latest)
-- [上架/更新插件](https://github.com/ProjectEio/OchanChan-Plugin/issues/new?template=plugin.yml)
-- [申请开发者证书](https://github.com/ProjectEio/OchanChan-Plugin/issues/new?template=certificate.yml)
+- [插件索引](https://github.com/ProjectEio/OchaChan-Plugin/releases/latest)
+- [上架/更新插件](https://github.com/ProjectEio/OchaChan-Plugin/issues/new?template=plugin.yml)
+- [申请开发者证书](https://github.com/ProjectEio/OchaChan-Plugin/issues/new?template=certificate.yml)
 - [官方插件](https://github.com/ProjectEio/OchaChan-Builtin-Plugins)
 
 ## 上架与更新
 
 1. 在公开 Release 上传已签名的 `.ocha`（或 `.zip` + `.zip.sig`），版本须与 `ocha.ini` 一致，更新时递增版本。
-2. 提交[上架 Issue](https://github.com/ProjectEio/OchanChan-Plugin/issues/new?template=plugin.yml)（标题保留 `[上架]`），或 PR 仅新增/修改 `releases/<插件 ID>.json`：
+2. 提交[上架 Issue](https://github.com/ProjectEio/OchaChan-Plugin/issues/new?template=plugin.yml)（标题保留 `[上架]`），或 PR 仅新增/修改 `releases/<插件 ID>.json`：
 
 ```json
 {
