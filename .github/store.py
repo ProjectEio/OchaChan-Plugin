@@ -44,7 +44,7 @@ def version(value):
 
 def validate_request(request):
     key = request['id']
-    require(sig.ID.fullmatch(key) and key not in ('auto', 'direct'), 'Invalid plugin ID')
+    require(sig.valid_plugin_id(key), 'Invalid plugin ID')
     version(request['version'])
     if key == 'official':
         require(set(request) == {'id', 'version', 'release'} and
@@ -157,7 +157,7 @@ def ingest(request, rows, anchor, channel, local=None):
     release = request.get('release')
     official = key == 'official'
     ids = official_ids(release, anchor, local) if official else [key]
-    require(ids and len(ids) == len(set(ids)) and all(sig.ID.fullmatch(i) for i in ids), 'Invalid asset list')
+    require(ids and len(ids) == len(set(ids)) and all(sig.valid_plugin_id(i) for i in ids), 'Invalid asset list')
     protected = {p['id'] for p in channel['plugins'] if p['serial'] == OFFICIAL_SERIAL}
     if official:
         require(protected <= set(ids), 'Incomplete official release')
